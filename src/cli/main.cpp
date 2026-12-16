@@ -14,7 +14,7 @@ Commands:
 
       --size SIZE      memory the hog uses (default: what's available + 1/4 of RAM)
       --baseline SEC   quiet measurement before the job (default 20)
-      --limit SEC      stop the job after this long (default 120)
+      --limit SEC      stop the job after this long (default 30)
       --recovery SEC   measurement after the job ends (default 15)
       --slice SLICE    systemd slice the probe runs in (default session.slice)
       --json FILE      also write the results as JSON

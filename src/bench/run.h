@@ -12,7 +12,7 @@ struct BenchOptions {
     std::vector<std::string> command; // the load; empty means the built-in hog
     std::uint64_t hog_bytes = 0;
     Nanos baseline = seconds(20);              // quiet measurement before the load
-    Nanos limit = seconds(120);                // the load is stopped after this long
+    Nanos limit = seconds(30);                 // the load is stopped after this long
     Nanos recovery = seconds(15);              // measurement after the load ends
     std::string probe_slice = "session.slice"; // where the compositor lives
     std::string json_path;
