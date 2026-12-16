@@ -13,21 +13,39 @@ person.
   Avoid abbreviations except the standard ones (PSI, PID, cgroup).
 - **Comments explain why, not what.** The code says what it does. A comment is
   for the kernel quirk, the race, the reason for the odd number.
-- **No dead code, no speculative abstractions.** Add the trait when the second
-  implementation shows up.
+- **No dead code, no speculative abstractions.** Add the interface when the
+  second implementation shows up.
 - **Errors say what to do.** "cannot read /proc/pressure/memory: kernel built
   without CONFIG_PSI" is better than "io error".
-- Run `cargo fmt` and `cargo clippy` before sending a change.
+- **Modern C++, kept simple.** C++20. RAII for every file descriptor and
+  D-Bus object, no raw `new`/`delete`, no exceptions crossing the event loop.
+  Templates only when they make the calling code clearer.
+- **The root helper stays tiny.** It's the only code running as root, so
+  every line there gets extra scrutiny. Logic belongs in the daemon.
+- Run `clang-format` and `clang-tidy` before sending a change, and make sure
+  the build passes with `-Wall -Wextra -Werror`.
+
+## Building
+
+```sh
+cmake -B build
+cmake --build build
+ctest --test-dir build
+```
+
+Needs a C++20 compiler, CMake and libsystemd (`systemd-devel` on Fedora,
+`libsystemd-dev` on Debian).
 
 ## Layout
 
 ```
-crates/
-  unfreezed/        the user daemon
-  unfreeze-helper/  the root helper
-  unfreeze/         the CLI
-  common/           shared types and the D-Bus interface
-docs/              background and research
+src/
+  daemon/   unfreezed, the user daemon
+  helper/   unfreeze-helper, the root helper
+  cli/      the unfreeze command
+  common/   code shared by all three
+tests/
+docs/       background and research
 ```
 
 ## Commits
