@@ -48,8 +48,12 @@ int bench_command(Args& args)
             options.recovery = seconds(static_cast<std::int64_t>(args.number(flag)));
         } else if (flag == "--slice") {
             options.probe_slice = args.value(flag);
+        } else if (flag == "--load-slice") {
+            options.load_slice = args.value(flag);
         } else if (flag == "--json") {
             options.json_path = args.value(flag);
+        } else if (flag == "--contain") {
+            options.contain = true;
         } else if (flag == "--yes") {
             options.skip_countdown = true;
         } else if (flag == "--") {

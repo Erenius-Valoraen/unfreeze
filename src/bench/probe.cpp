@@ -5,6 +5,7 @@
 #include "bench/workset.h"
 #include "common/signals.h"
 
+#include <sys/prctl.h>
 #include <sys/resource.h>
 
 #include <vector>
@@ -30,6 +31,8 @@ long major_faults_so_far()
 
 void run_probe(const ProbeOptions& options)
 {
+    // A distinct thread name lets tracing tools pick out the probe.
+    prctl(PR_SET_NAME, "ufz-probe");
     handle_signals({SIGTERM, SIGINT}, request_stop);
     Workset workset(options.workset_path);
 

@@ -3,6 +3,7 @@
 #include "bench/report.h"
 #include "bench/samples.h"
 #include "bench/workset.h"
+#include "common/meminfo.h"
 #include "common/process.h"
 #include "common/psi.h"
 #include "common/signals.h"
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 
 namespace unfreeze::bench {
 
@@ -56,6 +58,15 @@ PhaseStats phase(std::string name, std::span<const Frame> frames, const Mark& st
     return stats;
 }
 
+// The hog's last reported work count, or 0 if it never reported.
+std::uint64_t read_work(const std::string& path)
+{
+    std::ifstream in(path);
+    std::uint64_t work = 0;
+    in >> work;
+    return work;
+}
+
 std::string describe_load(const BenchOptions& options)
 {
     if (options.command.empty()) {
@@ -85,20 +96,37 @@ bool countdown()
     return true;
 }
 
+// What's free right now, minus 5% of RAM as headroom for everything else.
+std::uint64_t containment_limit()
+{
+    MemInfo memory = read_meminfo();
+    std::uint64_t headroom = memory.total / 20;
+    return memory.available > headroom ? memory.available - headroom : memory.available;
+}
+
 // Runs the load in its own scope until it exits, hits the time limit or the
 // user presses Ctrl-C. Returns how it ended.
-std::string run_load(const BenchOptions& options, const std::string& self, const std::string& unit)
+std::string run_load(const BenchOptions& options, const std::string& self, const std::string& unit,
+                     const std::string& progress)
 {
     auto command = options.command;
     if (command.empty()) {
-        command = {self,        "hog",
-                   "--size",    std::to_string(options.hog_bytes),
-                   "--pattern", pattern_name(options.pattern),
-                   "--grow",    std::to_string(options.grow_time / seconds(1))};
+        command = {self,         "hog",
+                   "--size",     std::to_string(options.hog_bytes),
+                   "--pattern",  pattern_name(options.pattern),
+                   "--grow",     std::to_string(options.grow_time / seconds(1)),
+                   "--progress", progress};
+    }
+
+    std::vector<std::string> properties;
+    if (options.contain) {
+        std::uint64_t limit = containment_limit();
+        std::printf("Containing the load to %s\n", format_size(limit).c_str());
+        properties.push_back("MemoryHigh=" + std::to_string(limit));
     }
 
     std::uint64_t oom_kills_before = read_oom_kills();
-    pid_t pid = spawn_in_scope(unit, "app.slice", command);
+    pid_t pid = spawn_in_scope(unit, options.load_slice, command, properties);
     if (auto status = wait_until(pid, now() + options.limit, &interrupted)) {
         // Both the kernel OOM killer and systemd-oomd kill with SIGKILL. Only
         // the kernel's kills show up in /proc/vmstat, which tells them apart.
@@ -123,7 +151,9 @@ int run_bench(const BenchOptions& options)
     std::string self = std::filesystem::read_symlink("/proc/self/exe");
     std::string id = std::to_string(getpid());
     std::string workset = cache_dir() + "/probe-workset";
-    std::string samples = env_or("XDG_RUNTIME_DIR", "/tmp") + "/unfreeze-bench-" + id + ".csv";
+    std::string run_dir = env_or("XDG_RUNTIME_DIR", "/tmp") + "/unfreeze-bench-" + id;
+    std::string samples = run_dir + ".csv";
+    std::string progress = run_dir + "-progress";
 
     std::printf("Load: %s, for at most %.0f s\n", describe_load(options).c_str(),
                 to_seconds(options.limit));
@@ -144,7 +174,7 @@ int run_bench(const BenchOptions& options)
     std::string outcome = "not started";
     if (!interrupted) {
         std::puts("Running load...");
-        outcome = run_load(options, self, "unfreeze-bench-load-" + id);
+        outcome = run_load(options, self, "unfreeze-bench-load-" + id, progress);
     }
     Mark load_end = mark();
 
@@ -156,11 +186,14 @@ int run_bench(const BenchOptions& options)
     wait_for(probe);
     auto frames = read_frames(samples);
     std::filesystem::remove(samples);
+    std::uint64_t work = read_work(progress);
+    std::filesystem::remove(progress);
 
     BenchResult result{
         .machine = describe_machine(),
         .load = describe_load(options),
         .load_outcome = outcome,
+        .load_work = work,
         .phases = {phase("baseline", frames, baseline_start, load_start),
                    phase("load", frames, load_start, load_end),
                    phase("recovery", frames, load_end, recovery_end)},

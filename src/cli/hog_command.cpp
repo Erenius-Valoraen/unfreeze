@@ -24,6 +24,8 @@ int hog_command(Args& args)
             options.pattern = pattern_value(args, flag);
         } else if (flag == "--grow") {
             options.grow_time = seconds(static_cast<std::int64_t>(args.number(flag)));
+        } else if (flag == "--progress") {
+            options.progress_path = args.value(flag);
         } else if (flag == "--threads") {
             options.threads = static_cast<unsigned>(args.number(flag));
         } else {

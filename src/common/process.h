@@ -23,9 +23,11 @@ pid_t spawn(const std::vector<std::string>& argv);
 
 // Starts `argv` in a new systemd scope called `unit`, placed under `slice`.
 // The scope is its own cgroup, so the kernel tracks its memory, CPU and
-// pressure separately from everything else.
+// pressure separately from everything else. `properties` are extra unit
+// settings such as "MemoryHigh=4G".
 pid_t spawn_in_scope(const std::string& unit, const std::string& slice,
-                     const std::vector<std::string>& argv);
+                     const std::vector<std::string>& argv,
+                     const std::vector<std::string>& properties = {});
 
 // Waits for the child `pid` to exit. Returns nothing if `deadline` passes or a
 // signal handler sets `*stop` first; the child is then still running.

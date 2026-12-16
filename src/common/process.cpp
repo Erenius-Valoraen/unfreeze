@@ -42,7 +42,8 @@ pid_t spawn(const std::vector<std::string>& argv)
 }
 
 pid_t spawn_in_scope(const std::string& unit, const std::string& slice,
-                     const std::vector<std::string>& argv)
+                     const std::vector<std::string>& argv,
+                     const std::vector<std::string>& properties)
 {
     // systemd-run asks the user's systemd to create the scope, moves itself
     // into it, then execs the command. So the pid we get back ends up being
@@ -51,6 +52,9 @@ pid_t spawn_in_scope(const std::string& unit, const std::string& slice,
         "systemd-run", "--user",           "--scope",        "--quiet",
         "--collect",   "--slice=" + slice, "--unit=" + unit, "--",
     };
+    for (const auto& property : properties) {
+        command.insert(command.end() - 1, "--property=" + property);
+    }
     command.insert(command.end(), argv.begin(), argv.end());
     return spawn(command);
 }

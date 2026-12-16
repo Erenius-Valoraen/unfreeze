@@ -60,7 +60,12 @@ void print_report(const BenchResult& result)
     const auto& m = result.machine;
     std::printf("\nMachine: Linux %s, %u CPUs, %s RAM, %s swap\n", m.kernel.c_str(), m.cpus,
                 format_size(m.memory).c_str(), format_size(m.swap).c_str());
-    std::printf("Load:    %s, %s\n\n", result.load.c_str(), result.load_outcome.c_str());
+    std::printf("Load:    %s, %s\n", result.load.c_str(), result.load_outcome.c_str());
+    if (result.load_work > 0) {
+        std::printf("Work:    %.1f million page writes\n",
+                    static_cast<double>(result.load_work) / 1e6);
+    }
+    std::puts("");
 
     print_row(result, "", [](auto& p) { return p.name; });
     print_row(result, "seconds", [](auto& p) { return secs(p.duration); });
@@ -93,6 +98,7 @@ void write_json(const std::string& path, const BenchResult& result)
         << '\n';
     out << "  \"load\": " << quoted(result.load) << ",\n";
     out << "  \"load_outcome\": " << quoted(result.load_outcome) << ",\n";
+    out << "  \"load_work\": " << result.load_work << ",\n";
     out << "  \"phases\": [\n";
     for (std::size_t i = 0; i < result.phases.size(); ++i) {
         out << "    " << phase_json(result.phases[i]);

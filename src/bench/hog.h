@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace unfreeze::bench {
@@ -28,6 +29,9 @@ struct HogOptions {
     Pattern pattern = Pattern::burst;
     Nanos grow_time = 0;
     unsigned threads = 4;
+    // If set, the number of page writes done so far is written here a few
+    // times a second, as a measure of how much work the hog got done.
+    std::string progress_path;
 };
 
 // A stand-in for a heavy job. Grows to `bytes` following `pattern`, filling

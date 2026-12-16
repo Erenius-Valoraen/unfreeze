@@ -18,8 +18,12 @@ struct BenchOptions {
     Nanos limit = seconds(30);                 // the load is stopped after this long
     Nanos recovery = seconds(15);              // measurement after the load ends
     std::string probe_slice = "session.slice"; // where the compositor lives
+    std::string load_slice = "app.slice";      // where apps live
     std::string json_path;
     bool skip_countdown = false;
+    // Cap the load's memory at what was available when it started, so it
+    // has to reclaim its own memory instead of everyone else's.
+    bool contain = false;
 };
 
 // Runs a whole benchmark: starts the probe, measures a quiet baseline, runs

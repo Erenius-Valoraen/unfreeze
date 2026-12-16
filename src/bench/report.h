@@ -10,8 +10,9 @@ namespace unfreeze::bench {
 
 struct BenchResult {
     Machine machine;
-    std::string load;         // what ran, e.g. "memory hog, 11.2 GiB"
-    std::string load_outcome; // e.g. "exited with code 0", "killed by SIGKILL"
+    std::string load;            // what ran, e.g. "memory hog, 11.2 GiB"
+    std::string load_outcome;    // e.g. "exited with code 0", "killed by SIGKILL"
+    std::uint64_t load_work = 0; // page writes done by the built-in hog
     std::vector<PhaseStats> phases;
 };
 

@@ -19,6 +19,8 @@ Commands:
       --limit SEC      stop the job after this long (default 30)
       --recovery SEC   measurement after the job ends (default 15)
       --slice SLICE    systemd slice the probe runs in (default session.slice)
+      --load-slice SLICE  systemd slice the job runs in (default app.slice)
+      --contain        cap the job's memory at what's free when it starts
       --json FILE      also write the results as JSON
       --yes            skip the 5 second countdown
 

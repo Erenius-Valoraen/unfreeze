@@ -4,11 +4,13 @@
 #include "common/psi.h"
 
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <fstream>
 #include <thread>
 #include <vector>
 
@@ -41,6 +43,7 @@ struct Region {
     std::size_t page = 0;
     std::size_t pages = 0;
     std::atomic<std::size_t> filled{0};
+    std::atomic<std::uint64_t> writes{0}; // work done by all workers
 };
 
 void map_region(Region& region, std::uint64_t bytes)
@@ -85,7 +88,22 @@ void churn(Region& region, unsigned worker)
             sleep_until(now() + milliseconds(10));
             continue;
         }
-        region.data[(next_random(state) % filled) * region.page + offset] ^= 1;
+        // Count in batches so the shared counter doesn't slow the loop down.
+        for (int i = 0; i < 4096; ++i) {
+            region.data[(next_random(state) % filled) * region.page + offset] ^= 1;
+        }
+        region.writes.fetch_add(4096, std::memory_order_relaxed);
+    }
+}
+
+// Writes the work counter to `path` four times a second. The hog is killed
+// rather than asked to stop, so the file is always at most 250 ms behind.
+void report_progress(const Region& region, const std::string& path)
+{
+    while (true) {
+        sleep_until(now() + milliseconds(250));
+        std::ofstream(path, std::ios::trunc)
+            << region.writes.load(std::memory_order_relaxed) << '\n';
     }
 }
 
@@ -155,6 +173,8 @@ Nanos default_grow_time(Pattern pattern)
 
 void run_hog(const HogOptions& options)
 {
+    // Set before starting workers: new threads inherit the name.
+    prctl(PR_SET_NAME, "ufz-hog");
     Region region;
     map_region(region, options.bytes);
 
@@ -164,6 +184,9 @@ void run_hog(const HogOptions& options)
         for (unsigned i = 0; i < options.threads; ++i) {
             workers.emplace_back(churn, std::ref(region), i);
         }
+    }
+    if (!options.progress_path.empty()) {
+        workers.emplace_back(report_progress, std::cref(region), options.progress_path);
     }
 
     grow(region, options);

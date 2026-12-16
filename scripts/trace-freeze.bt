@@ -1,0 +1,115 @@
+#!/usr/bin/env bpftrace
+// Where does the time go when the desktop freezes?
+//
+// Follows the `unfreeze bench` probe (thread name "ufz-probe"), which acts
+// like a compositor, and reports how much of its time it spent:
+//   - in direct reclaim, freeing memory for the system before it could go on
+//   - handling page faults
+//   - waiting in the CPU run queue after being woken
+//   - blocked, broken down by the kernel stack it was blocked in
+// It also shows which programs spent time in direct reclaim overall.
+//
+// Run as root, then run any number of benchmarks; each prints its own
+// section when its probe exits:
+//   sudo bpftrace scripts/trace-freeze.bt -o trace.txt
+// Stop it with Ctrl-C (or wrap it in `timeout`).
+
+BEGIN
+{
+    printf("tracing\n");
+}
+
+tracepoint:vmscan:mm_vmscan_direct_reclaim_begin,
+tracepoint:vmscan:mm_vmscan_memcg_reclaim_begin
+{
+    @reclaim_start[tid] = nsecs;
+}
+
+tracepoint:vmscan:mm_vmscan_direct_reclaim_end,
+tracepoint:vmscan:mm_vmscan_memcg_reclaim_end
+/@reclaim_start[tid]/
+{
+    $us = (uint64)(nsecs - @reclaim_start[tid]) / 1000;
+    delete(@reclaim_start[tid]);
+    @reclaim_us_by_program[comm] = sum($us);
+    if (comm == "ufz-probe") {
+        @probe_reclaim_us = sum($us);
+        @probe_reclaim_hist_us = hist($us);
+    }
+}
+
+kprobe:handle_mm_fault /comm == "ufz-probe"/
+{
+    @fault_start[tid] = nsecs;
+}
+
+kretprobe:handle_mm_fault /@fault_start[tid]/
+{
+    $us = (uint64)(nsecs - @fault_start[tid]) / 1000;
+    delete(@fault_start[tid]);
+    @probe_fault_us = sum($us);
+    @probe_fault_hist_us = hist($us);
+}
+
+tracepoint:sched:sched_wakeup /args.comm == "ufz-probe"/
+{
+    @woken[args.pid] = nsecs;
+}
+
+// In sched_switch the current task is the one leaving the CPU, so kstack
+// shows where the probe was when it stopped running.
+tracepoint:sched:sched_switch
+{
+    if (args.prev_comm == "ufz-probe") {
+        @off_since[args.prev_pid] = nsecs;
+        @off_stack[args.prev_pid] = kstack(12);
+        @preempted[args.prev_pid] = args.prev_state == 0;
+        delete(@woken[args.prev_pid]);
+    }
+
+    $pid = args.next_pid;
+    if (args.next_comm == "ufz-probe" && @off_since[$pid]) {
+        $woke = @preempted[$pid] || !@woken[$pid] ? @off_since[$pid] : @woken[$pid];
+        @probe_blocked_us[@off_stack[$pid]] = sum((uint64)($woke - @off_since[$pid]) / 1000);
+        @probe_runqueue_us = sum((uint64)(nsecs - $woke) / 1000);
+        @probe_runqueue_hist_us = hist((uint64)(nsecs - $woke) / 1000);
+        delete(@off_since[$pid]);
+        delete(@off_stack[$pid]);
+        delete(@preempted[$pid]);
+        delete(@woken[$pid]);
+    }
+}
+
+// When a probe exits, one benchmark run is over: print its results and
+// start fresh, so one tracing session can cover many runs.
+tracepoint:sched:sched_process_exit /comm == "ufz-probe"/
+{
+    time("=== run ended %H:%M:%S ===\n");
+    print(@probe_reclaim_us);
+    print(@probe_fault_us);
+    print(@probe_runqueue_us);
+    print(@reclaim_us_by_program);
+    print(@probe_blocked_us);
+    print(@probe_reclaim_hist_us);
+    print(@probe_fault_hist_us);
+    print(@probe_runqueue_hist_us);
+    printf("=== end of run ===\n");
+    clear(@probe_reclaim_us);
+    clear(@probe_fault_us);
+    clear(@probe_runqueue_us);
+    clear(@reclaim_us_by_program);
+    clear(@probe_blocked_us);
+    clear(@probe_reclaim_hist_us);
+    clear(@probe_fault_hist_us);
+    clear(@probe_runqueue_hist_us);
+}
+
+END
+{
+    clear(@reclaim_start);
+    clear(@fault_start);
+    clear(@woken);
+    clear(@off_since);
+    clear(@off_stack);
+    clear(@preempted);
+}
