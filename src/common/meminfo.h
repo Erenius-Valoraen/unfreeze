@@ -12,6 +12,7 @@ struct MemInfo {
     // plus caches it can drop. A better "free memory" than MemFree.
     std::uint64_t available = 0;
     std::uint64_t swap_total = 0;
+    std::uint64_t swap_free = 0;
 };
 
 MemInfo read_meminfo();

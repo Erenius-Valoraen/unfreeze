@@ -21,6 +21,9 @@ std::string describe(ExitStatus status);
 // Starts `argv` as a child process. argv[0] is looked up in PATH.
 pid_t spawn(const std::vector<std::string>& argv);
 
+// Runs `argv` to completion and returns what it printed on stdout.
+std::string capture(const std::vector<std::string>& argv);
+
 // Starts `argv` in a new systemd scope called `unit`, placed under `slice`.
 // The scope is its own cgroup, so the kernel tracks its memory, CPU and
 // pressure separately from everything else. `properties` are extra unit

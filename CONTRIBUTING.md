@@ -33,18 +33,18 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Needs a C++20 compiler, CMake and libsystemd (`systemd-devel` on Fedora,
-`libsystemd-dev` on Debian).
+Needs a C++20 compiler, CMake and FTXUI (`ftxui-devel` on Fedora). Tests use
+GoogleTest if it's installed.
 
 ## Layout
 
 ```
 src/
   bench/    the benchmark: probe, memory hog, statistics, report
-  cli/      the unfreeze command
-  common/   small helpers shared by everything (PSI, /proc, processes)
-  daemon/   unfreezed, the user daemon (coming)
-  helper/   unfreeze-helper, the root helper (coming)
+  cli/      the unfreeze command and its subcommands
+  common/   small helpers shared by everything (cgroups, PSI, /proc, processes)
+  control/  the daemon's brain: budget, policy, tracker, actions, event log
+  tui/      the dashboard (FTXUI)
 tests/      unit tests (GoogleTest)
 docs/       background and research
 ```

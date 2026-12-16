@@ -3,45 +3,74 @@
 Keeps your Linux desktop responsive while heavy work runs in the background.
 
 Start a big C++ build and the desktop usually freezes: the mouse stutters,
-windows stop drawing, and eventually something gets killed. unfreeze protects
-the compositor and the app you're using, slows background jobs down when
-there isn't enough memory for everyone, and pauses them instead of killing
-them when things get really tight.
+windows stop drawing, and eventually something gets killed. unfreeze runs
+heavy jobs inside a memory budget that leaves a reserve for your desktop, so
+the jobs pay for their own memory pressure instead of your apps. When several
+jobs can't fit at once, it pauses some and lets the others run at full speed,
+then swaps them, instead of letting all of them crawl or get killed.
 
-**Status:** early. The benchmark works; the daemon is next.
+**Status:** early, but usable. No root needed.
+
+## Use it
+
+```sh
+unfreeze                       # open the dashboard
+unfreeze run make -j16         # run a heavy job under unfreeze
+unfreeze status                # the budget and every job's state
+unfreeze why                   # what it did recently, and why
+unfreeze pause ninja           # pause a job until you resume it
+unfreeze resume ninja
+unfreeze stop ninja
+```
+
+The dashboard shows where your memory is going, what each job is doing and
+why, and lets you start, pause, resume and stop jobs, start or stop the
+daemon, and run the benchmark, all from the keyboard.
+
+`unfreeze run` starts the background daemon if it isn't running. To cap what
+jobs may ever use together, start it yourself:
+
+```sh
+unfreeze daemon --max-budget 8G
+```
+
+## How it works
+
+- **A budget for jobs.** Every job runs in its own systemd unit inside
+  `unfreeze-jobs.slice`. The slice gets a memory limit (`memory.high`) of what
+  the jobs use plus what's free, minus a reserve for the desktop (10% of RAM,
+  at least 1 GiB). A job that grows past it has to reclaim its own memory,
+  so your browser and editor don't pay for it.
+- **Spotting thrashing.** A job that needs more memory than it has keeps
+  pulling pages back from swap. unfreeze watches each job's refault rate.
+- **Taking turns.** If jobs thrash because they don't fit together, it pauses
+  the one that has run longest (freezes it and moves its memory to swap) and
+  lets the rest run at full speed. Paused jobs resume when there's room, and
+  jobs that can't fit together take turns.
+- **Never surprises you.** A job you pause stays paused. Every decision is
+  logged with its reason (`unfreeze why`, and the dashboard).
 
 ## Measure your own desktop
 
 `unfreeze bench` runs a small probe that behaves like your compositor,
 redrawing every 16 ms, and records how late each frame is while a heavy job
-runs. It reports stutters, freezes and how long the kernel spent stalled.
+runs. It fills memory on purpose, so **the desktop may freeze during the
+test**; save your work first.
+
+```sh
+unfreeze bench                       # built-in memory hog
+unfreeze bench -- ninja -C build     # or a real build
+```
+
+## Build
+
+Needs Linux 5.19 or newer (cgroup v2, PSI, `memory.reclaim`), systemd, a
+C++20 compiler, CMake and FTXUI (`ftxui-devel` on Fedora).
 
 ```sh
 cmake -B build && cmake --build build
-./build/src/unfreeze bench
+./build/src/unfreeze
 ```
-
-By default the job is a built-in memory hog sized to push your machine into
-memory pressure, so **the desktop may freeze during the test**. Save your work
-first. `--pattern` picks how the hog grows: `burst` (all at once), `ramp`
-(steadily, the default), `plateau` (hovers just under the limit) or `leak`
-(grows and never touches old memory). To measure a real build instead:
-
-```sh
-./build/src/unfreeze bench -- ninja -C ~/src/llvm/build
-```
-
-Needs Linux 5.2 or newer with PSI enabled, systemd, a C++20 compiler and CMake.
-
-## How it's different
-
-- **Pause, don't kill.** A paused build can be resumed. A killed one can't.
-- **Acts on what you feel.** It watches whether your desktop is actually
-  stalling, not how much memory is free.
-- **Background jobs run at full speed** when nothing else needs the machine.
-- **Adaptive `-j`.** Builds started with `unfreeze run` use fewer jobs under
-  memory pressure and go back to full speed afterwards.
-- **Explains itself.** `unfreeze why` tells you what it did and why.
 
 ## Documentation
 

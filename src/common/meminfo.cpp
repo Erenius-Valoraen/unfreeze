@@ -30,6 +30,7 @@ MemInfo parse_meminfo(std::string_view text)
         read_field(line, "MemTotal:", info.total);
         read_field(line, "MemAvailable:", info.available);
         read_field(line, "SwapTotal:", info.swap_total);
+        read_field(line, "SwapFree:", info.swap_free);
     }
     return info;
 }

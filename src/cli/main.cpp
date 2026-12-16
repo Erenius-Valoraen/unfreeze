@@ -8,6 +8,23 @@ namespace {
 constexpr const char* usage = R"(usage: unfreeze <command> [options]
 
 Commands:
+  (no command), tui
+      Open the dashboard: what unfreeze is doing, and controls for everything.
+
+  run [--] command...
+      Run a heavy command under unfreeze. Its memory is capped so the desktop
+      keeps a reserve, and if several jobs can't fit together they take turns
+      instead of thrashing. Starts the daemon if it isn't running.
+
+  status            Show the budget and every job's state.
+  why [N]           Show the last N decisions and their reasons.
+  pause JOB         Pause a job until you resume it.
+  resume JOB        Resume a paused job.
+  stop JOB          Stop a job.
+  daemon [--max-budget SIZE]
+                    Run the controller (started for you by run and tui).
+                    --max-budget caps what all jobs may use together.
+
   bench [options] [-- command...]
       Measure how well the desktop keeps up while a heavy job runs. Without
       a command, the job is a built-in memory hog.
@@ -35,9 +52,12 @@ int main(int argc, char** argv)
     using namespace unfreeze::cli;
 
     std::vector<std::string> words(argv + 1, argv + argc);
-    if (words.empty() || words[0] == "help" || words[0] == "--help" || words[0] == "-h") {
+    if (words.empty()) {
+        words.push_back("tui");
+    }
+    if (words[0] == "help" || words[0] == "--help" || words[0] == "-h") {
         std::fputs(usage, stdout);
-        return words.empty() ? 2 : 0;
+        return 0;
     }
 
     std::string command = words[0];
@@ -45,6 +65,30 @@ int main(int argc, char** argv)
     try {
         if (command == "bench") {
             return bench_command(args);
+        }
+        if (command == "run") {
+            return run_command(args);
+        }
+        if (command == "daemon") {
+            return daemon_command(args);
+        }
+        if (command == "status") {
+            return status_command(args);
+        }
+        if (command == "why") {
+            return why_command(args);
+        }
+        if (command == "pause") {
+            return pause_command(args);
+        }
+        if (command == "resume") {
+            return resume_command(args);
+        }
+        if (command == "stop") {
+            return stop_command(args);
+        }
+        if (command == "tui") {
+            return tui_command(args);
         }
         if (command == "probe") {
             return probe_command(args);

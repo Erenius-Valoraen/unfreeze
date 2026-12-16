@@ -3,6 +3,7 @@
 #include "common/error.h"
 #include "common/unique_fd.h"
 
+#include <fcntl.h>
 #include <poll.h>
 #include <spawn.h>
 #include <sys/syscall.h>
@@ -39,6 +40,46 @@ pid_t spawn(const std::vector<std::string>& argv)
         throw_errno("cannot start " + argv[0]);
     }
     return pid;
+}
+
+std::string capture(const std::vector<std::string>& argv)
+{
+    int fds[2];
+    if (pipe2(fds, O_CLOEXEC) < 0) {
+        throw_errno("pipe");
+    }
+    UniqueFd read_end(fds[0]);
+    UniqueFd write_end(fds[1]);
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, write_end.get(), STDOUT_FILENO);
+
+    std::vector<char*> c_argv;
+    for (const auto& arg : argv) {
+        c_argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+    c_argv.push_back(nullptr);
+
+    pid_t pid = 0;
+    int error = posix_spawnp(&pid, c_argv[0], &actions, nullptr, c_argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (error != 0) {
+        errno = error;
+        throw_errno("cannot start " + argv[0]);
+    }
+    write_end.reset(); // so the read below sees end-of-file when the child exits
+
+    std::string output;
+    char buffer[4096];
+    ssize_t n = 0;
+    while ((n = read(read_end.get(), buffer, sizeof buffer)) > 0 || (n < 0 && errno == EINTR)) {
+        if (n > 0) {
+            output.append(buffer, static_cast<std::size_t>(n));
+        }
+    }
+    wait_for(pid);
+    return output;
 }
 
 pid_t spawn_in_scope(const std::string& unit, const std::string& slice,
