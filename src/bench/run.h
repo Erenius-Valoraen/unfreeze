@@ -1,0 +1,26 @@
+#pragma once
+
+#include "common/clock.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace unfreeze::bench {
+
+struct BenchOptions {
+    std::vector<std::string> command; // the load; empty means the built-in hog
+    std::uint64_t hog_bytes = 0;
+    Nanos baseline = seconds(20);              // quiet measurement before the load
+    Nanos limit = seconds(120);                // the load is stopped after this long
+    Nanos recovery = seconds(15);              // measurement after the load ends
+    std::string probe_slice = "session.slice"; // where the compositor lives
+    std::string json_path;
+    bool skip_countdown = false;
+};
+
+// Runs a whole benchmark: starts the probe, measures a quiet baseline, runs
+// the load, measures recovery, then prints the results.
+int run_bench(const BenchOptions& options);
+
+} // namespace unfreeze::bench

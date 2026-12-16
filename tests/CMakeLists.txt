@@ -1,0 +1,16 @@
+find_package(GTest)
+if(NOT GTest_FOUND)
+    message(STATUS "GoogleTest not found, skipping tests")
+    return()
+endif()
+
+add_executable(unit_tests
+    meminfo_test.cpp
+    psi_test.cpp
+    size_test.cpp
+    stats_test.cpp
+)
+target_link_libraries(unit_tests PRIVATE unfreeze_bench GTest::gtest_main)
+
+include(GoogleTest)
+gtest_discover_tests(unit_tests)
