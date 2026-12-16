@@ -3,6 +3,8 @@
 #include "common/meminfo.h"
 #include "common/size.h"
 
+#include <optional>
+
 namespace unfreeze::cli {
 
 namespace {
@@ -29,10 +31,15 @@ std::uint64_t size_value(Args& args, const std::string& flag)
 int bench_command(Args& args)
 {
     bench::BenchOptions options;
+    std::optional<Nanos> grow_time;
     while (!args.done()) {
         std::string flag = args.next();
         if (flag == "--size") {
             options.hog_bytes = size_value(args, flag);
+        } else if (flag == "--pattern") {
+            options.pattern = pattern_value(args, flag);
+        } else if (flag == "--grow") {
+            grow_time = seconds(static_cast<std::int64_t>(args.number(flag)));
         } else if (flag == "--baseline") {
             options.baseline = seconds(static_cast<std::int64_t>(args.number(flag)));
         } else if (flag == "--limit") {
@@ -54,6 +61,7 @@ int bench_command(Args& args)
     if (options.hog_bytes == 0) {
         options.hog_bytes = default_hog_size();
     }
+    options.grow_time = grow_time.value_or(bench::default_grow_time(options.pattern));
     return bench::run_bench(options);
 }
 

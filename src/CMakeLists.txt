@@ -9,6 +9,7 @@ add_library(unfreeze_common STATIC
     common/signals.cpp
     common/size.cpp
     common/text.cpp
+    common/vmstat.cpp
 )
 target_include_directories(unfreeze_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 

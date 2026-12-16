@@ -1,16 +1,28 @@
 #include "bench/hog.h"
 
 #include "common/error.h"
+#include "common/psi.h"
 
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <thread>
 #include <vector>
 
 namespace unfreeze::bench {
 
 namespace {
+
+constexpr std::array pattern_names{"burst", "ramp", "plateau", "leak"};
+
+constexpr Nanos grow_step = milliseconds(100);
+
+// plateau stops growing while some task waited for memory more than this
+// share of the time. 20% is well into "the desktop stutters" territory.
+constexpr double plateau_stall_limit = 0.2;
 
 // xorshift64: a very fast pseudo-random generator. Good enough to stop zram
 // from compressing our pages to nothing.
@@ -22,52 +34,141 @@ std::uint64_t next_random(std::uint64_t& state)
     return state;
 }
 
-unsigned char* allocate(std::size_t bytes)
+// The hog's memory: one big mapping, filled page by page from the start.
+// Workers only touch pages below `filled`.
+struct Region {
+    unsigned char* data = nullptr;
+    std::size_t page = 0;
+    std::size_t pages = 0;
+    std::atomic<std::size_t> filled{0};
+};
+
+void map_region(Region& region, std::uint64_t bytes)
 {
+    region.page = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
+    region.pages = bytes / region.page;
+
     // MAP_NORESERVE: don't refuse the mapping up front just because it's
     // big. Memory is only really used when pages are first written.
-    void* data = mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
+    void* data = mmap(nullptr, region.pages * region.page, PROT_READ | PROT_WRITE,
                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (data == MAP_FAILED) {
         throw_errno("cannot allocate hog memory");
     }
-    return static_cast<unsigned char*>(data);
+    region.data = static_cast<unsigned char*>(data);
 }
 
-// Random bytes in the first third of each page, zeros in the rest. zram
-// compresses that to about a third, close to what it gets on real heaps.
-void fill(unsigned char* data, std::size_t bytes, std::size_t page, std::uint64_t& state)
+// Fills pages up to `end` with random bytes in the first third of each page
+// and zeros in the rest. zram compresses that to about a third, close to
+// what it gets on real heaps.
+void fill_to(Region& region, std::size_t end, std::uint64_t& state)
 {
-    for (std::size_t offset = 0; offset < bytes; offset += page) {
-        auto* words = reinterpret_cast<std::uint64_t*>(data + offset);
-        for (std::size_t i = 0; i < page / 3 / sizeof(std::uint64_t); ++i) {
+    for (std::size_t p = region.filled; p < end; ++p) {
+        auto* words = reinterpret_cast<std::uint64_t*>(region.data + p * region.page);
+        for (std::size_t i = 0; i < region.page / 3 / sizeof(std::uint64_t); ++i) {
             words[i] = next_random(state);
         }
     }
+    region.filled.store(end, std::memory_order_release);
 }
 
-void hog(std::size_t bytes, std::size_t page, std::uint64_t seed)
+// Keeps writing to random filled pages so they all stay in use, the way a
+// build keeps working on its data. Each worker writes its own byte of the
+// page, so workers never race on the same byte.
+void churn(Region& region, unsigned worker)
 {
-    unsigned char* data = allocate(bytes);
-    std::uint64_t state = seed;
-    fill(data, bytes, page, state);
-
-    std::size_t pages = bytes / page;
+    std::uint64_t state = 0x9E3779B97F4A7C15ULL + worker;
+    std::size_t offset = worker * sizeof(std::uint64_t) % (region.page / 3);
     while (true) {
-        data[(next_random(state) % pages) * page] ^= 1;
+        std::size_t filled = region.filled.load(std::memory_order_acquire);
+        if (filled == 0) {
+            sleep_until(now() + milliseconds(10));
+            continue;
+        }
+        region.data[(next_random(state) % filled) * region.page + offset] ^= 1;
+    }
+}
+
+// Share of the last `interval` in which some task waited for memory.
+double memory_stall_share(Stall& before, Nanos interval)
+{
+    Stall after = read_pressure().memory;
+    double share = static_cast<double>(after.some - before.some) / static_cast<double>(interval);
+    before = after;
+    return share;
+}
+
+void grow(Region& region, const HogOptions& options)
+{
+    std::uint64_t state = 0x2545F4914F6CDD1DULL;
+    if (options.pattern == Pattern::burst || options.grow_time <= 0) {
+        fill_to(region, region.pages, state);
+        return;
+    }
+
+    auto steps = static_cast<std::size_t>(std::max<Nanos>(options.grow_time / grow_step, 1));
+    std::size_t pages_per_step = std::max<std::size_t>(region.pages / steps, 1);
+    Stall stall = read_pressure().memory;
+    Nanos next = now();
+
+    while (region.filled < region.pages) {
+        next += grow_step;
+        sleep_until(next);
+        bool hold = options.pattern == Pattern::plateau &&
+                    memory_stall_share(stall, grow_step) > plateau_stall_limit;
+        if (!hold) {
+            fill_to(region, std::min(region.pages, region.filled + pages_per_step), state);
+        }
     }
 }
 
 } // namespace
 
+std::optional<Pattern> parse_pattern(std::string_view name)
+{
+    for (std::size_t i = 0; i < pattern_names.size(); ++i) {
+        if (name == pattern_names[i]) {
+            return static_cast<Pattern>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+const char* pattern_name(Pattern pattern)
+{
+    return pattern_names[static_cast<std::size_t>(pattern)];
+}
+
+Nanos default_grow_time(Pattern pattern)
+{
+    switch (pattern) {
+    case Pattern::burst:
+        return 0;
+    case Pattern::ramp:
+    case Pattern::plateau:
+        return seconds(15);
+    case Pattern::leak:
+        return seconds(30);
+    }
+    return 0;
+}
+
 void run_hog(const HogOptions& options)
 {
-    auto page = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
-    std::size_t per_thread = options.bytes / options.threads / page * page;
+    Region region;
+    map_region(region, options.bytes);
 
-    std::vector<std::jthread> threads;
-    for (unsigned i = 0; i < options.threads; ++i) {
-        threads.emplace_back(hog, per_thread, page, 0x9E3779B97F4A7C15ULL + i);
+    // A leak never looks at its old memory again, so it has no workers.
+    std::vector<std::jthread> workers;
+    if (options.pattern != Pattern::leak) {
+        for (unsigned i = 0; i < options.threads; ++i) {
+            workers.emplace_back(churn, std::ref(region), i);
+        }
+    }
+
+    grow(region, options);
+    while (true) {
+        pause(); // wait to be killed
     }
 }
 

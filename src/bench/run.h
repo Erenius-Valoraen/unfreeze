@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bench/hog.h"
 #include "common/clock.h"
 
 #include <cstdint>
@@ -11,6 +12,8 @@ namespace unfreeze::bench {
 struct BenchOptions {
     std::vector<std::string> command; // the load; empty means the built-in hog
     std::uint64_t hog_bytes = 0;
+    Pattern pattern = Pattern::ramp;
+    Nanos grow_time = 0;
     Nanos baseline = seconds(20);              // quiet measurement before the load
     Nanos limit = seconds(30);                 // the load is stopped after this long
     Nanos recovery = seconds(15);              // measurement after the load ends

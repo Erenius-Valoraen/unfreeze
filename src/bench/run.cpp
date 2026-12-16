@@ -7,6 +7,7 @@
 #include "common/psi.h"
 #include "common/signals.h"
 #include "common/size.h"
+#include "common/vmstat.h"
 
 #include <unistd.h>
 
@@ -36,27 +37,30 @@ std::string cache_dir()
     return env_or("XDG_CACHE_HOME", env_or("HOME", "/tmp") + "/.cache") + "/unfreeze";
 }
 
-// A moment in the run, with the PSI totals at that moment. The stall time
-// during a phase is the difference between the marks at its two ends.
+// A moment in the run, with the kernel's counters at that moment. What
+// happened during a phase is the difference between the marks at its ends.
 struct Mark {
     Nanos time = 0;
     Pressure pressure;
+    std::uint64_t oom_kills = 0;
 };
 
-Mark mark() { return {now(), read_pressure()}; }
+Mark mark() { return {now(), read_pressure(), read_oom_kills()}; }
 
 PhaseStats phase(std::string name, std::span<const Frame> frames, const Mark& start,
                  const Mark& end)
 {
     auto stats = summarize(std::move(name), frames, start.time, end.time, frame_period);
     stats.stalls = end.pressure - start.pressure;
+    stats.oom_kills = end.oom_kills - start.oom_kills;
     return stats;
 }
 
 std::string describe_load(const BenchOptions& options)
 {
     if (options.command.empty()) {
-        return "memory hog, " + format_size(options.hog_bytes);
+        return std::string("memory hog (") + pattern_name(options.pattern) + "), " +
+               format_size(options.hog_bytes);
     }
     std::string text;
     for (const auto& word : options.command) {
@@ -87,11 +91,22 @@ std::string run_load(const BenchOptions& options, const std::string& self, const
 {
     auto command = options.command;
     if (command.empty()) {
-        command = {self, "hog", "--size", std::to_string(options.hog_bytes)};
+        command = {self,        "hog",
+                   "--size",    std::to_string(options.hog_bytes),
+                   "--pattern", pattern_name(options.pattern),
+                   "--grow",    std::to_string(options.grow_time / seconds(1))};
     }
 
+    std::uint64_t oom_kills_before = read_oom_kills();
     pid_t pid = spawn_in_scope(unit, "app.slice", command);
     if (auto status = wait_until(pid, now() + options.limit, &interrupted)) {
+        // Both the kernel OOM killer and systemd-oomd kill with SIGKILL. Only
+        // the kernel's kills show up in /proc/vmstat, which tells them apart.
+        if (status->signaled && status->code == SIGKILL) {
+            return read_oom_kills() > oom_kills_before
+                       ? "killed by the kernel OOM killer"
+                       : "killed by SIGKILL, not the kernel (likely systemd-oomd)";
+        }
         return describe(*status);
     }
     stop_scope(unit);

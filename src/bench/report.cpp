@@ -46,11 +46,11 @@ std::string phase_json(const PhaseStats& p)
         R"({{"name": {}, "seconds": {:.3f}, "frames": {}, "late_frames": {}, "hitches": {}, )"
         R"("freezes": {}, "median_ms": {:.3f}, "p99_ms": {:.3f}, "worst_ms": {:.3f}, )"
         R"("major_faults": {}, "memory_some_s": {:.3f}, "memory_full_s": {:.3f}, )"
-        R"("cpu_some_s": {:.3f}, "io_some_s": {:.3f}}})",
+        R"("cpu_some_s": {:.3f}, "io_some_s": {:.3f}, "oom_kills": {}}})",
         quoted(p.name), to_seconds(p.duration), p.frames, p.late_frames, p.hitches, p.freezes,
         p.median_ms, p.p99_ms, p.worst_ms, p.major_faults, to_seconds(p.stalls.memory.some),
         to_seconds(p.stalls.memory.full), to_seconds(p.stalls.cpu.some),
-        to_seconds(p.stalls.io.some));
+        to_seconds(p.stalls.io.some), p.oom_kills);
 }
 
 } // namespace
@@ -77,6 +77,7 @@ void print_report(const BenchResult& result)
     print_row(result, "memory stall, full (s)", [](auto& p) { return secs(p.stalls.memory.full); });
     print_row(result, "io stall, some (s)", [](auto& p) { return secs(p.stalls.io.some); });
     print_row(result, "cpu stall, some (s)", [](auto& p) { return secs(p.stalls.cpu.some); });
+    print_row(result, "kernel OOM kills", [](auto& p) { return std::to_string(p.oom_kills); });
 }
 
 void write_json(const std::string& path, const BenchResult& result)

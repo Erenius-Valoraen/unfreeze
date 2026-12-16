@@ -4,6 +4,15 @@
 
 namespace unfreeze::cli {
 
+bench::Pattern pattern_value(Args& args, const std::string& flag)
+{
+    std::string name = args.value(flag);
+    if (auto pattern = bench::parse_pattern(name)) {
+        return *pattern;
+    }
+    throw UsageError("unknown pattern '" + name + "', expected burst, ramp, plateau or leak");
+}
+
 int hog_command(Args& args)
 {
     bench::HogOptions options;
@@ -11,6 +20,10 @@ int hog_command(Args& args)
         std::string flag = args.next();
         if (flag == "--size") {
             options.bytes = parse_size(args.value(flag));
+        } else if (flag == "--pattern") {
+            options.pattern = pattern_value(args, flag);
+        } else if (flag == "--grow") {
+            options.grow_time = seconds(static_cast<std::int64_t>(args.number(flag)));
         } else if (flag == "--threads") {
             options.threads = static_cast<unsigned>(args.number(flag));
         } else {

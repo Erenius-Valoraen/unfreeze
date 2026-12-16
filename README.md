@@ -23,7 +23,9 @@ cmake -B build && cmake --build build
 
 By default the job is a built-in memory hog sized to push your machine into
 memory pressure, so **the desktop may freeze during the test**. Save your work
-first. To measure a real build instead:
+first. `--pattern` picks how the hog grows: `burst` (all at once), `ramp`
+(steadily, the default), `plateau` (hovers just under the limit) or `leak`
+(grows and never touches old memory). To measure a real build instead:
 
 ```sh
 ./build/src/unfreeze bench -- ninja -C ~/src/llvm/build

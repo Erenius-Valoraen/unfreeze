@@ -8,7 +8,9 @@ add_executable(unit_tests
     meminfo_test.cpp
     psi_test.cpp
     size_test.cpp
+    hog_test.cpp
     stats_test.cpp
+    vmstat_test.cpp
 )
 target_link_libraries(unit_tests PRIVATE unfreeze_bench GTest::gtest_main)
 

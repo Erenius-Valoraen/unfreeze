@@ -12,6 +12,8 @@ Commands:
       Measure how well the desktop keeps up while a heavy job runs. Without
       a command, the job is a built-in memory hog.
 
+      --pattern NAME   how the hog grows: burst, ramp (default), plateau or leak
+      --grow SEC       how long the hog takes to reach full size
       --size SIZE      memory the hog uses (default: what's available + 1/4 of RAM)
       --baseline SEC   quiet measurement before the job (default 20)
       --limit SEC      stop the job after this long (default 30)

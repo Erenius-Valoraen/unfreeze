@@ -24,7 +24,8 @@ struct PhaseStats {
     double p99_ms = 0;
     double worst_ms = 0;
     long major_faults = 0;
-    Pressure stalls; // system-wide PSI stall time during the phase
+    Pressure stalls;             // system-wide PSI stall time during the phase
+    std::uint64_t oom_kills = 0; // processes the kernel OOM killer killed
 };
 
 // The value below which `fraction` of `values` fall (nearest-rank method).
