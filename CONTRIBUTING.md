@@ -40,11 +40,12 @@ Needs a C++20 compiler, CMake and libsystemd (`systemd-devel` on Fedora,
 
 ```
 src/
-  daemon/   unfreezed, the user daemon
-  helper/   unfreeze-helper, the root helper
+  bench/    the benchmark: probe, memory hog, statistics, report
   cli/      the unfreeze command
-  common/   code shared by all three
-tests/
+  common/   small helpers shared by everything (PSI, /proc, processes)
+  daemon/   unfreezed, the user daemon (coming)
+  helper/   unfreeze-helper, the root helper (coming)
+tests/      unit tests (GoogleTest)
 docs/       background and research
 ```
 

@@ -8,7 +8,28 @@ the compositor and the app you're using, slows background jobs down when
 there isn't enough memory for everyone, and pauses them instead of killing
 them when things get really tight.
 
-**Status:** design stage. Nothing to install yet.
+**Status:** early. The benchmark works; the daemon is next.
+
+## Measure your own desktop
+
+`unfreeze bench` runs a small probe that behaves like your compositor,
+redrawing every 16 ms, and records how late each frame is while a heavy job
+runs. It reports stutters, freezes and how long the kernel spent stalled.
+
+```sh
+cmake -B build && cmake --build build
+./build/src/unfreeze bench
+```
+
+By default the job is a built-in memory hog sized to push your machine into
+memory pressure, so **the desktop may freeze during the test**. Save your work
+first. To measure a real build instead:
+
+```sh
+./build/src/unfreeze bench -- ninja -C ~/src/llvm/build
+```
+
+Needs Linux 5.2 or newer with PSI enabled, systemd, a C++20 compiler and CMake.
 
 ## How it's different
 
