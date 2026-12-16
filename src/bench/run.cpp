@@ -139,6 +139,10 @@ std::string run_load(const BenchOptions& options, const std::string& self, const
     }
     stop_scope(unit);
     wait_for(pid);
+    // The OOM killer can strike just as the time limit hits.
+    if (read_oom_kills() > oom_kills_before) {
+        return "killed by the kernel OOM killer";
+    }
     return interrupted ? "stopped by Ctrl-C" : "stopped at the time limit";
 }
 
